@@ -18,7 +18,10 @@
 #theme[aria-checked=false] svg:first-child,#theme[aria-checked=true] svg:last-child{color:var(--paper)}
 @media(prefers-reduced-motion:no-preference){#theme::before{transition:transform .18s ease}}
 #topics:not(:empty){margin:15px 0}
-#intro{margin-bottom:12px}
+#intro{margin-bottom:12px;max-width:100ch}
+#review{max-width:92ch}
+#review p{margin:8px 0 12px}
+#review b{color:var(--ink)}
 body{background:var(--paper);margin:0;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
 nav,.choices,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 button,a{font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:var(--quiet);background:var(--paper);border:0;border-radius:8px;padding:9px 14px;text-decoration:none}
@@ -83,6 +86,7 @@ nav:empty,.choices:empty{display:none}
 </button>
 <small id="type"></small>
 <h1></h1><p id="intro"></p>
+<details id="review" hidden><summary>Review the implementation</summary></details>
 <nav id="topics" aria-label="Walkthrough topics"></nav>
 <div class="choices" aria-label="Try a scenario"></div>
 <p id="answer" role="status"></p>
@@ -239,6 +243,21 @@ function inspect(item,ref,path){
    }
  };
 }
+const review=$('#review');
+if(doc.review||doc.diagrams){
+ review.hidden=false;
+ if(doc.diagrams)add(review,'p',doc.scenario);
+}
+if(doc.review){
+ const labels={scope:'Scope',rationale:'Why this approach',cost:'Extra work',
+   alternative:'Simpler option',evidence:'What was verified'};
+ for(const [key,label] of Object.entries(labels)){
+   if(!doc.review[key])continue;
+   const line=add(review,'p','');
+   add(line,'b',label+'. ');
+   line.append(doc.review[key]);
+ }
+}
 function render(){
  const parts=location.hash.slice(1).split('/');
  const key=parts.length===1?parts[0]:parts[2];
@@ -254,8 +273,8 @@ function render(){
  for(const n of notes)if(!locate(n.id))link(other,index+'/'+choice+'/'+n.id,n.title,n.id===selected);
  $('#type').textContent=levels[doc.level||'architecture'];
  $('h1').textContent=doc.title;
- $('#intro').textContent=doc.scenario;
- $('#answer').textContent=diagram.compare?diagram.paths.map(x=>x.label+' — '+x.outcome).join(' · '):path.outcome;
+ $('#intro').textContent=doc.review||doc.diagrams?doc.summary:doc.scenario;
+ $('#answer').textContent=diagram.compare?diagram.paths.map(x=>x.label+' — '+x.outcome).join(' · '):doc.review&&!doc.diagrams?doc.scenario:path.outcome;
  draw(diagram,path,selected,index);
  inspect(entries.get(selected),index+'/'+choice+'/'+selected,path);
 }

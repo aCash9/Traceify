@@ -1,53 +1,38 @@
 {
-  "title": "From code changes to a walkthrough",
-  "summary": "Trace the path from a coding session to an HTML explanation you can explore and bring back to your agent.",
-  "scenario": "You just finished a feature with an agent. Ask Traceify how one user action travels through the code and why the implementation took this shape.",
+  "title": "Reviewing a whole session in Traceify",
+  "summary": "Traceify now asks the agent to account for all material changes before choosing an example. The HTML gives the developer a summary and an optional review of the trade-offs.",
+  "scenario": "An agent fixed a bug and changed the retry policy. Both belong in the review, even if the main diagram illustrates only the bug.",
+  "level": "architecture",
+  "review": {
+    "scope": "The instructions, renderer and HTML changed together. Existing input files can omit the review.",
+    "rationale": "The agent can see the conversation. The renderer receives only the agent’s structured account, so the agent has to establish what belongs to the session.",
+    "cost": "The agent spends additional time reconciling the diff with the conversation. Rendering adds up to five short text fields. No timing comparison was made.",
+    "alternative": "A single summary would be enough for a tiny fix. A separate expandable review keeps decisions and uncertainty available when several changes interact.",
+    "evidence": "Renderer tests cover review validation and older inputs. They cannot establish that an agent noticed every relevant change."
+  },
   "flow": [
     {
-      "id": "inspect-changes",
-      "title": "Find the relevant code",
-      "summary": "The agent reads the session context, targeted source files, and available diffs to identify the feature's entry point and changed behavior.",
-      "detail": "The session may contain the reason a decision was made. The diff tells you what changed, and the current source tells you how the code runs. The walkthrough records these separately when the reason must be inferred.",
-      "sources": ["SKILL.md:23"],
-      "related": ["explain-decisions"]
+      "id": "scope",
+      "title": "Account for changes",
+      "summary": "The agent compares session history with commits and local edits. It groups the bug fix and retry change separately.",
+      "before": "The instructions started with one example, so other work could be overlooked.",
+      "after": "The agent inventories the session first and flags edits it cannot attribute.",
+      "sources": ["SKILL.md:13", "references/review.md:7"],
+      "related": ["review-data"]
     },
     {
-      "id": "render-walkthrough",
-      "title": "Render the walkthrough",
-      "summary": "The agent writes structured sections for the execution flow, changes, and decisions. The Python renderer validates their references and embeds the data in an HTML file.",
-      "detail": "A section ID is the name behind its link. Validation catches a repeated ID or a link to a missing section before the page is generated.",
-      "sources": ["scripts/render.py:19", "scripts/render.py:103"],
-      "related": ["offline-file"]
+      "id": "review-data",
+      "title": "Check the review",
+      "summary": "The renderer checks the review fields before writing HTML. It cannot verify the engineering claims inside them.",
+      "rationale": "Keeping the review optional preserves support for earlier walkthroughs.",
+      "sources": ["scripts/render.py:25", "scripts/render.py:111"]
     },
     {
-      "id": "ask-follow-up",
-      "title": "Ask about a section",
-      "summary": "Open any step, change, or decision and use Copy agent prompt. Paste it into chat and add your question.",
-      "detail": "The prompt carries the walkthrough title, section name and ID, and any source locations. This lets the agent jump back to the relevant code. The browser fragment, such as #render-walkthrough, also reopens that section in the same file.",
-      "sources": ["assets/walkthrough.html:211", "assets/walkthrough.html:228"],
-      "related": ["explain-decisions"]
-    }
-  ],
-  "changes": [
-    {
-      "id": "explain-decisions",
-      "title": "Connect decisions to the code",
-      "summary": "Traceify adds explicit decision sections that can link back to the steps and changes they explain.",
-      "before": "At the start of this project there was no walkthrough format or way to refer to a decision by section.",
-      "after": "Each decision can include a reason, a trade-off, source locations, and links to the affected flow steps.",
-      "sources": ["SKILL.md:24", "assets/walkthrough.html:219"],
-      "related": ["inspect-changes", "ask-follow-up"]
-    }
-  ],
-  "decisions": [
-    {
-      "id": "offline-file",
-      "title": "Ship a single offline file",
-      "summary": "The renderer packages the walkthrough data, layout, and browser interactions in one document.",
-      "rationale": "A developer can open the result immediately after a task without setting up a web server or installing frontend packages.",
-      "tradeoff": "The file is a snapshot. Run Traceify again when the implementation changes so the walkthrough and source locations stay current.",
-      "sources": ["scripts/render.py:103"],
-      "related": ["render-walkthrough"]
+      "id": "inspect",
+      "title": "Inspect a decision",
+      "summary": "The developer opens the review, selects the relevant step and copies a reference into chat.",
+      "detail": "For example, ask whether the retry change needs new storage or could use the existing record.",
+      "sources": ["assets/walkthrough.html:215", "assets/walkthrough.html:232"]
     }
   ]
 }

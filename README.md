@@ -1,47 +1,63 @@
 # Traceify
 
-Turn a feature, bug fix or pull request into an interactive code walkthrough. Traceify is an [Agent Skill](https://agentskills.io/specification) that helps your coding agent explain what happens, why it happens and where to find it in the code.
+Review what your coding agent changed before you merge. Traceify turns a development session into a single interactive HTML file so you can trace the code, weigh the trade-offs and spot simpler solutions.
 
-> My checkout timed out. If the app retries, could it create two orders?
+[Explore the demo](#example-review) · [Example prompts](#example-prompts) · [How it works](#how-it-works)
 
-![Light mode showing four API outcomes with the changed-cart conflict selected and explained](docs/screenshots/responses.png)
+## Install and use
 
-**[Download the interactive demo](https://raw.githubusercontent.com/aCash9/Traceify/main/examples/orders.html)** · [Install](#install) · [Example prompts](#example-prompts) · [Contribute](#contribute)
-
-Save the demo as `orders.html` and open it in a browser. If you see source text, use **Save Page As**. The file works offline with JavaScript enabled. You don't need a running backend, an agent or Python to explore it.
-
-## Try a real question
-
-The demo uses a fictional Spring Boot order service. The server saved order 842, but the phone never received the reply. What happens next?
-
-1. Open **What changed?** to compare the old and new endpoints.
-2. Under **API responses**, switch from **Same key, same cart** to **Same key, edited cart**. Watch the result change from a replayed confirmation to a conflict.
-3. In **Concurrent retries**, make the first call roll back. Follow the second request through the database transaction.
-4. Select a step and open **See code**. Use **Copy agent prompt** to bring the step, context and source references back to your chat.
-
-![Dark mode comparing duplicate orders before the change with a replayed confirmation after it](docs/screenshots/comparison.png)
-
-## Install
-
-From your project directory, run the [Skills CLI](https://github.com/vercel-labs/skills) with Node.js and npm installed.
+With Git, Node.js and npm installed, run the [Skills CLI](https://github.com/vercel-labs/skills) from your project directory. Choose your coding agent when prompted.
 
 ```sh
 npx skills add aCash9/Traceify --skill traceify
 ```
 
-Choose your coding agent and installation scope when prompted. For a user-wide Codex installation, use this command.
+After your agent finishes a feature, fix or refactor, send this in the same conversation.
+
+> $traceify
+
+You’ll get a link to a single HTML file. Start with the summary, expand **Review the implementation** to weigh the trade-offs, then select a step to inspect the code. You can use **Copy agent prompt** to challenge a decision in the original chat.
+
+<details>
+<summary>Other installation options</summary>
+
+Install for Codex across all your projects.
 
 ```sh
 npx skills add aCash9/Traceify --skill traceify -a codex -g -y
 ```
 
-If the repository is private, you need GitHub access. You can also install from a local checkout by replacing `aCash9/Traceify` with the absolute path to the repository.
+Or install from an existing local checkout using its absolute path.
 
-Open your project in Codex and try this prompt.
+```sh
+npx skills add /absolute/path/to/Traceify --skill traceify
+```
 
-> $traceify Walk me through the feature we just built. Show me what happens when the request fails.
+</details>
 
-The agent needs access to your project and Python 3 to generate walkthroughs. The renderer uses only the Python standard library. If your agent does not use the Skills CLI, point it at [SKILL.md](skills/traceify/SKILL.md) and keep the skill folder intact.
+Generating a review requires Python 3 and an agent with access to the project. Reading one only requires a browser with JavaScript enabled. You can also point it directly at [SKILL.md](skills/traceify/SKILL.md) with the rest of the skill folder intact.
+
+## What to look for in a review
+
+- **Scope.** What changed across the session? Which parts were already there? What remains unfinished?
+- **Behavior.** Follow a real input through the old and new code. See where responsibilities moved and which callers are affected.
+- **Decisions.** Why introduce this library, background task or database table? Would a smaller change meet the same requirements?
+- **Cost.** Find work added per screen update, request or retry. See which costs were measured and which still need investigation.
+- **Confidence.** See what the agent tested, what failed and which assumptions you should check before merging.
+
+A small bug fix might need one path and a regression check. A larger session can group independent changes into separate diagrams. You can narrow the review to a specific feature or diff.
+
+## Example review
+
+[Open the Spring Boot demo file](examples/orders.html) on GitHub, choose **Download raw file**, then open the downloaded HTML in your browser with JavaScript enabled. The demo runs offline.
+
+In this fictional session, an agent changed checkout retries across a mobile client, a Spring Boot endpoint and PostgreSQL. Start in **API responses**. Switch from **Same key, same cart** to **Same key, edited cart** to see why the second request returns a conflict.
+
+![Traceify highlighting the API branch that rejects a changed cart](docs/screenshots/responses.png)
+
+The bigger decision is whether the fix needs a separate database table. Expand **Review the implementation** to compare the two designs. Then open **Concurrent retries** to see what happens when two requests arrive together.
+
+![Traceify comparing order creation before and after retry protection](docs/screenshots/comparison.png)
 
 ## Example prompts
 
@@ -49,15 +65,15 @@ When your preferred depth is unclear, the agent asks which explanation you want.
 
 | Starting point | Try asking |
 | --- | --- |
-| **Teach me from scratch** | $traceify I’m new to caching. Show me what happens the first and second time I open a product. Explain each term as we go. |
-| **Show me the architecture** | $traceify Follow a note from an offline edit to the server. Who owns the pending change, and what if another device edits it? |
-| **Focus on changes and impact** | $traceify Compare this branch with main. Which clients are affected by the new validation, and which tests cover it? |
+| **Teach me from scratch** | $traceify Explain the cache you added today. Walk me through opening the same product twice. |
+| **Show me the architecture** | $traceify Review the sync changes from this session. Where does pending work live now, and what happens if I close the app? |
+| **Focus on changes and impact** | $traceify Review the bug fix. Could we reuse the existing validator? Show the callers and checks that would settle it. |
 
 The agent writes the explanation for that audience. You can switch between light and dark mode in the HTML. To change the teaching depth, ask the agent to regenerate it.
 
 ## How it works
 
-The agent reads relevant files, tests, available diffs and the conversation. It writes a structured account of the feature. The [renderer](skills/traceify/scripts/render.py) checks section references and embeds the data and [UI](skills/traceify/assets/walkthrough.html) in one HTML file.
+The [skill instructions](skills/traceify/SKILL.md) and [review guide](skills/traceify/references/review.md) direct the agent to reconcile the conversation with commits, local changes, source files and test evidence. If session history is missing, the agent should flag uncertain attribution. The [renderer](skills/traceify/scripts/render.py) checks section references and embeds the data and [UI](skills/traceify/assets/walkthrough.html) in one HTML file.
 
 A simple feature gets a single path. Alternative outcomes can branch. Handoffs between components become a sequence diagram. A change can show both versions together. Larger walkthroughs can combine diagrams under separate questions. On small screens, steps stack vertically.
 

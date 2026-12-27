@@ -22,6 +22,14 @@ def validate(document):
     for key in ("title", "summary", "scenario"):
         require_text(document, key)
 
+    if "review" in document:
+        review = document["review"]
+        fields = {"scope", "rationale", "cost", "alternative", "evidence"}
+        if not isinstance(review, dict) or not review or not set(review) <= fields:
+            raise ValueError("review must contain supported review fields")
+        for key in review:
+            require_text(review, key)
+
     sections = {}
     for group in SECTION_GROUPS:
         entries = document.get(group, [])

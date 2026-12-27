@@ -1,8 +1,15 @@
 {
-  "title": "Can a retry create two orders?",
-  "scenario": "A checkout times out after the server saves order 842. The app retries POST /v2/orders. This fictional Spring Boot example uses PostgreSQL and illustrative code.",
-  "summary": "One checkout attempt keeps one order ID across retries.",
+  "title": "Preventing duplicate orders on retry",
+  "scenario": "The server saves order 842, but the phone times out. It resends the same cart and key. The diagrams follow both requests.",
+  "summary": "The new checkout endpoint uses a customer-specific key to recognize retries. It returns the original order instead of inserting a second one. This is a fictional Spring Boot change.",
   "level": "changes",
+  "review": {
+    "scope": "The change spans the mobile client, the v2 API and PostgreSQL. The v1 endpoint still accepts unprotected retries. External payment calls are outside this example.",
+    "rationale": "The client knows when two requests belong to one purchase. The database can enforce that identity even when different servers receive the requests.",
+    "cost": "Each new purchase adds an attempt insert and a response update. This design keeps one extra row per attempt indefinitely. A concurrent retry can wait for the first transaction. No latency measurements are available.",
+    "alternative": "Store the key on the order with a unique customer-and-key constraint. That avoids a separate table if returning the order ID is enough. Replaying the exact original response still requires preserving any fields that can change.",
+    "evidence": "Illustrative code only. No backend tests ran. Test concurrent commits and rollbacks on separate connections and compare order counts and response bodies."
+  },
   "flow": [
     {
       "id": "old",

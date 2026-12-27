@@ -33,13 +33,21 @@ class RenderTests(unittest.TestCase):
         payload = html.split('id="source">', 1)[1].split("</script>", 1)[0]
         self.assertEqual(json.loads(payload), doc)
 
-    def test_legacy(self):
-        self.render(json.loads((SKILL / "examples/traceify.json").read_text()))
+    def test_single_flow_with_and_without_review(self):
+        doc = json.loads((SKILL / "examples/traceify.json").read_text())
+        self.render(doc)
+        doc.pop("review")
+        self.render(doc)
 
     def test_combined_views_and_embedded_code(self):
         self.doc["flow"][0]["code"] = "</script><script>alert(1)</script>"
         for level in ["foundations", "architecture", "changes"]:
             self.render(dict(self.doc, level=level))
+
+    def test_review_requires_named_nonempty_text(self):
+        for review in [[], {}, {"cost": 1}, {"evidence": " "}, {"unknown": "x"}]:
+            self.render(dict(self.doc, review=review), False)
+        self.render(dict(self.doc, review={"evidence": "No checks ran."}))
 
     def test_invalid_paths(self):
         for steps in [[], ["missing"], ["old", "old"], [None]]:
