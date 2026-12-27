@@ -1,0 +1,381 @@
+{
+  "title": "Can a retry create two orders?",
+  "scenario": "A checkout times out after the server saves order 842. The app retries POST /v2/orders. This fictional Spring Boot example uses PostgreSQL and illustrative code.",
+  "summary": "One checkout attempt keeps one order ID across retries.",
+  "level": "changes",
+  "flow": [
+    {
+      "id": "old",
+      "title": "Submit cart",
+      "caption": "POST /v1/orders",
+      "summary": "The original endpoint treats every submission as a new purchase.",
+      "detail": "A phone orders two mugs. The database commits order 842 before the client receives the response.",
+      "sources": [
+        "OrderControllerV1.java"
+      ],
+      "code": "@PostMapping(\"/v1/orders\")\nResponseEntity<OrderView> create(@Valid @RequestBody Cart cart) {\n  return created(service.insert(cart));\n}"
+    },
+    {
+      "id": "timeout",
+      "title": "Reply lost",
+      "caption": "Order 842 exists",
+      "summary": "The phone cannot tell whether the database committed.",
+      "detail": "A timeout says the response did not arrive. A second POST could be a retry or a deliberate second purchase. The old contract gives the server no way to tell.",
+      "sources": [
+        "CheckoutClient.java"
+      ],
+      "code": "catch (SocketTimeoutException timeout) {\n  return post(cart);\n}"
+    },
+    {
+      "id": "duplicate",
+      "title": "Insert again",
+      "caption": "842 and 843",
+      "summary": "The second call inserts order 843 for the same checkout.",
+      "detail": "The insert generates a new ID each time. Comparing identical carts would also block legitimate repeat purchases.",
+      "sources": [
+        "OrderRepository.java"
+      ],
+      "code": "INSERT INTO orders (customer_id, sku, qty)\nVALUES (:customer, :sku, :qty) RETURNING id;"
+    },
+    {
+      "id": "new",
+      "title": "Name the attempt",
+      "caption": "POST /v2/orders",
+      "summary": "The app generates one key when the customer taps Buy.",
+      "detail": "Keep that key with the pending checkout across timeouts and app restarts. A deliberate new purchase gets a new key. The server scopes it to the authenticated customer.",
+      "sources": [
+        "orders-v2.http"
+      ],
+      "code": "POST /v2/orders\nContent-Type: application/json\nIdempotency-Key: checkout-73\n\n{\"sku\":\"MUG\",\"quantity\":2}",
+      "related": [
+        "validate",
+        "scope"
+      ]
+    },
+    {
+      "id": "retry",
+      "title": "Retry unchanged",
+      "caption": "checkout-73",
+      "summary": "The phone sends the same key and body after the timeout.",
+      "detail": "The backend finds the original result under this customer and key. It checks the submitted cart before returning that result.",
+      "sources": [
+        "CheckoutClient.java"
+      ],
+      "code": "var pending = pendingOrders.load(attemptId);\nreturn api.create(pending.key(), pending.cart());",
+      "related": [
+        "claim",
+        "conflict"
+      ]
+    },
+    {
+      "id": "replay",
+      "title": "Replay the reply",
+      "caption": "Order 842 only",
+      "summary": "The client receives the original 201 status, Location and body.",
+      "detail": "This is a snapshot of the creation response. A later GET can show a newer shipment status. Replaying the POST never runs the insert again.",
+      "sources": [
+        "OrderControllerV2.java"
+      ],
+      "code": "HTTP/1.1 201 Created\nLocation: /v2/orders/842\nContent-Type: application/json\n\n{\"id\":842,\"status\":\"PLACED\"}",
+      "related": [
+        "stored",
+        "test"
+      ]
+    },
+    {
+      "id": "validate",
+      "title": "Check request",
+      "caption": "Header + JSON",
+      "summary": "Spring binds the required header and validates the cart before calling the service.",
+      "detail": "The example accepts one SKU per order. Reject a blank or oversized key before doing any database work. Read the customer ID from the authenticated principal.",
+      "sources": [
+        "OrderControllerV2.java"
+      ],
+      "code": "@PostMapping(\"/v2/orders\")\nResponseEntity<OrderView> create(\n    @RequestHeader(\"Idempotency-Key\") String key,\n    @Valid @RequestBody Cart cart,\n    @AuthenticationPrincipal Shopper user) {\n  if (key.isBlank() || key.length() > 80)\n    throw new InvalidKey();\n  return service.place(user.id(), key, cart).response();\n}",
+      "related": [
+        "cart"
+      ]
+    },
+    {
+      "id": "create",
+      "title": "Create order",
+      "caption": "201 Created",
+      "summary": "A fresh key gives this request ownership of the checkout.",
+      "detail": "Insert the order and record the creation response in one transaction. Only return success after commit.",
+      "sources": [
+        "OrderService.java"
+      ],
+      "code": "Order order = orders.insert(customer, cart);\nReply reply = Reply.created(order);\nattempts.complete(customer, key, reply);\nreturn reply;",
+      "related": [
+        "claim"
+      ]
+    },
+    {
+      "id": "stored",
+      "title": "Return original",
+      "caption": "201 Created",
+      "summary": "The customer, key, SKU and quantity match the stored attempt.",
+      "detail": "For this endpoint, SKU and quantity are the full business input. Comparing validated fields ignores differences in JSON spacing or property order.",
+      "sources": [
+        "OrderService.java"
+      ],
+      "code": "Attempt prior = attempts.load(customer, key);\nif (!prior.cart().equals(cart)) throw new KeyConflict();\nreturn prior.reply();",
+      "related": [
+        "replay"
+      ]
+    },
+    {
+      "id": "conflict",
+      "title": "Reject reuse",
+      "caption": "409 Conflict",
+      "summary": "The client changed quantity from two to three while reusing checkout-73.",
+      "detail": "The exception handler returns a stable error code. Show the existing order and ask the buyer whether to place a new one. Automatically generating a new key here could create a second purchase.",
+      "sources": [
+        "ApiErrors.java"
+      ],
+      "code": "@ExceptionHandler(KeyConflict.class)\nResponseEntity<ApiError> conflict() {\n  return ResponseEntity.status(409)\n      .body(new ApiError(\"KEY_REUSED\"));\n}"
+    },
+    {
+      "id": "invalid",
+      "title": "Reject request",
+      "caption": "400 Bad Request",
+      "summary": "A missing required header prevents entry into the controller method.",
+      "detail": "The API maps missing, blank or oversized keys to the same client-facing code. The app must keep the original key if an earlier attempt may have succeeded.",
+      "sources": [
+        "ApiErrors.java"
+      ],
+      "code": "HTTP/1.1 400 Bad Request\nContent-Type: application/json\n\n{\"code\":\"INVALID_IDEMPOTENCY_KEY\"}"
+    },
+    {
+      "id": "claim",
+      "title": "Claim the key",
+      "caption": "Transaction A",
+      "summary": "Two copies arrive at almost the same time. Request A inserts the attempt first.",
+      "detail": "The service method runs in one transaction at READ COMMITTED. A unique database key coordinates multiple app instances. A separate existence check would let both requests see an empty result.",
+      "sources": [
+        "AttemptRepository.sql"
+      ],
+      "code": "INSERT INTO order_attempts(customer_id, attempt_key, sku, qty)\nVALUES (:customer, :key, :sku, :qty)\nON CONFLICT (customer_id, attempt_key) DO NOTHING\nRETURNING attempt_key;",
+      "actor": "Request A",
+      "related": [
+        "scope"
+      ]
+    },
+    {
+      "id": "wait",
+      "title": "Wait on A",
+      "caption": "Same unique key",
+      "summary": "Request B tries the same insert while A is still working.",
+      "detail": "PostgreSQL waits for the competing transaction to finish. This illustration assumes B stays connected and no lock timeout fires. Neither call holds an application-wide lock.",
+      "sources": [
+        "OrderService.java"
+      ],
+      "code": "@Transactional(isolation = Isolation.READ_COMMITTED)\npublic Reply place(long customer, String key, Cart cart) {\n  if (attempts.claim(customer, key, cart))\n    return createAndRecord(customer, key, cart);\n  return replayOrReject(customer, key, cart);\n}",
+      "actor": "Request B"
+    },
+    {
+      "id": "commit",
+      "title": "Commit together",
+      "caption": "Order + reply",
+      "summary": "A saves the order and reply in the same database transaction.",
+      "detail": "The reply includes the original status, Location and body. If the network disconnects after this commit, the retry can recover the reply.",
+      "sources": [
+        "AttemptRepository.sql"
+      ],
+      "code": "UPDATE order_attempts SET order_id = :id,\n  status = 201, location = :location, body = :body\nWHERE customer_id = :customer AND attempt_key = :key;",
+      "actor": "Request A"
+    },
+    {
+      "id": "read",
+      "title": "Read saved reply",
+      "caption": "No second insert",
+      "summary": "B’s insert returned no row. A new SELECT sees A’s committed result.",
+      "detail": "Use a separate statement at READ COMMITTED. Check the stored cart before replaying, just as for a later retry.",
+      "sources": [
+        "AttemptRepository.sql"
+      ],
+      "code": "SELECT sku, qty, status, location, body\nFROM order_attempts\nWHERE customer_id = :customer AND attempt_key = :key;",
+      "actor": "Request B",
+      "related": [
+        "stored"
+      ]
+    },
+    {
+      "id": "rollback",
+      "title": "Roll back",
+      "caption": "No committed order",
+      "summary": "A fails after the insert but before the reply is recorded.",
+      "detail": "An unchecked exception escapes the transactional method. Both the attempt row and the order disappear together. The example has no external payment call to undo.",
+      "sources": [
+        "OrderService.java"
+      ],
+      "code": "orders.insert(customer, cart);\nthrow new IllegalStateException(\"Injected test failure\");",
+      "actor": "Request A"
+    },
+    {
+      "id": "takeover",
+      "title": "Claim and create",
+      "caption": "One committed order",
+      "summary": "B’s waiting insert succeeds after A rolls back.",
+      "detail": "B follows the new-order path. It has no previous success to replay. A generated order number may have a gap after rollback.",
+      "sources": [
+        "OrderService.java"
+      ],
+      "code": "return createAndRecord(customer, key, cart);",
+      "actor": "Request B",
+      "related": [
+        "create"
+      ]
+    },
+    {
+      "id": "scope",
+      "title": "Add unique key",
+      "caption": "Database migration",
+      "summary": "Each customer gets an independent key space.",
+      "detail": "This example retains attempts indefinitely. Deleting an attempt would allow a late retry to create another order. Retention and response storage costs need an explicit policy before launch.",
+      "sources": [
+        "V42__order_attempts.sql"
+      ],
+      "code": "CREATE TABLE order_attempts (\n  customer_id bigint NOT NULL,\n  attempt_key varchar(80) NOT NULL,\n  sku text NOT NULL, qty integer NOT NULL,\n  order_id bigint REFERENCES orders(id),\n  status integer, location text, body text,\n  PRIMARY KEY (customer_id, attempt_key)\n);"
+    },
+    {
+      "id": "cart",
+      "title": "Validate inputs",
+      "caption": "One SKU, 1–99 items",
+      "summary": "The v2 contract requires a key and a valid cart.",
+      "detail": "If the API later adds a coupon or delivery address, include those fields in the saved request comparison. Otherwise a retry could receive a reply for a different order.",
+      "sources": [
+        "Cart.java"
+      ],
+      "code": "record Cart(\n  @NotBlank String sku,\n  @Min(1) @Max(99) int quantity\n) {}"
+    },
+    {
+      "id": "test",
+      "title": "Prove retry safety",
+      "caption": "Proposed tests",
+      "summary": "Exercise concurrent calls against a real PostgreSQL test database.",
+      "detail": "Pause A after claiming the key, start B on another connection, then release A. Repeat with rollback. Also test different customers, changed quantities, missing keys and lost responses. These tests are illustrative and have not run.",
+      "sources": [
+        "OrderRetryIT.java"
+      ],
+      "code": "assertThat(first.status()).isEqualTo(201);\nassertThat(second.body()).isEqualTo(first.body());\nassertThat(second.location()).isEqualTo(first.location());\nassertThat(countOrders(customer)).isEqualTo(1);"
+    },
+    {
+      "id": "rollout",
+      "title": "Move clients",
+      "caption": "Keep v1 available",
+      "summary": "Deploy the migration first, then the v2 endpoint, then the client.",
+      "detail": "Keep in-flight v1 checkouts on v1. A v2 retry cannot identify an old v1 order. Monitor replay counts, conflicts and lock waits. This design covers database writes only. External payments would need their own retry protection.",
+      "sources": [
+        "CheckoutClient.java"
+      ],
+      "code": "return pending.version() == 1\n    ? legacy.submit(pending.cart())\n    : api.create(pending.key(), pending.cart());"
+    }
+  ],
+  "diagrams": [
+    {
+      "title": "What changed?",
+      "compare": true,
+      "paths": [
+        {
+          "label": "Before",
+          "outcome": "Two orders",
+          "steps": [
+            "old",
+            "timeout",
+            "duplicate"
+          ]
+        },
+        {
+          "label": "After",
+          "outcome": "One order, same reply",
+          "steps": [
+            "new",
+            "retry",
+            "replay"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "API responses",
+      "compare": false,
+      "paths": [
+        {
+          "label": "New key",
+          "outcome": "201 Created · One new order and a saved response.",
+          "steps": [
+            "validate",
+            "create"
+          ]
+        },
+        {
+          "label": "Same key, same cart",
+          "outcome": "201 Created · Return order 842 again.",
+          "steps": [
+            "validate",
+            "stored"
+          ]
+        },
+        {
+          "label": "Same key, edited cart",
+          "outcome": "409 Conflict · Order 842 stays unchanged.",
+          "steps": [
+            "validate",
+            "conflict"
+          ]
+        },
+        {
+          "label": "Missing key",
+          "outcome": "400 Bad Request · The service never runs.",
+          "steps": [
+            "validate",
+            "invalid"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Concurrent retries",
+      "compare": false,
+      "paths": [
+        {
+          "label": "First call commits",
+          "outcome": "The second call waits for the first transaction, then reads its result.",
+          "steps": [
+            "claim",
+            "wait",
+            "commit",
+            "read"
+          ]
+        },
+        {
+          "label": "First call rolls back",
+          "outcome": "The waiting call can claim the key and create the only order.",
+          "steps": [
+            "claim",
+            "wait",
+            "rollback",
+            "takeover"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Release checks",
+      "compare": false,
+      "paths": [
+        {
+          "label": "Migration",
+          "outcome": "Move clients to v2 only after the database and backend support it.",
+          "steps": [
+            "scope",
+            "cart",
+            "test",
+            "rollout"
+          ]
+        }
+      ]
+    }
+  ]
+}
