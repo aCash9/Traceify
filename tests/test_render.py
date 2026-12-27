@@ -8,17 +8,20 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+SKILL = ROOT / "skills/traceify"
+
+
 class RenderTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.doc = json.loads((ROOT / "examples/orders.json").read_text())
+        self.doc = json.loads((SKILL / "examples/orders.json").read_text())
 
     def render(self, doc, valid=True):
         source = Path(self.temp.name) / "input.json"
         target = source.with_suffix(".html")
         source.write_text(json.dumps(doc))
-        result = subprocess.run([sys.executable, ROOT / "scripts/render.py", source, target],
+        result = subprocess.run([sys.executable, SKILL / "scripts/render.py", source, target],
                                 capture_output=True, text=True)
         if not valid:
             self.assertEqual(result.returncode, 1)
@@ -31,7 +34,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(json.loads(payload), doc)
 
     def test_legacy(self):
-        self.render(json.loads((ROOT / "examples/traceify.json").read_text()))
+        self.render(json.loads((SKILL / "examples/traceify.json").read_text()))
 
     def test_combined_views_and_embedded_code(self):
         self.doc["flow"][0]["code"] = "</script><script>alert(1)</script>"

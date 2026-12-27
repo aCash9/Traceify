@@ -23,19 +23,25 @@ The demo uses a fictional Spring Boot order service. The server saved order 842,
 
 ## Install
 
-For [Codex](https://developers.openai.com/codex/skills/), install the skill for your user account with Git.
+From your project directory, run the [Skills CLI](https://github.com/vercel-labs/skills) with Node.js and npm installed.
 
 ```sh
-git clone https://github.com/aCash9/Traceify.git ~/.agents/skills/traceify
+npx skills add aCash9/Traceify --skill traceify
 ```
+
+Choose your coding agent and installation scope when prompted. For a user-wide Codex installation, use this command.
+
+```sh
+npx skills add aCash9/Traceify --skill traceify -a codex -g -y
+```
+
+If the repository is private, you need GitHub access. You can also install from a local checkout by replacing `aCash9/Traceify` with the absolute path to the repository.
 
 Open your project in Codex and try this prompt.
 
 > $traceify Walk me through the feature we just built. Show me what happens when the request fails.
 
-For a project-specific installation, use `.agents/skills/traceify` inside that project instead. For other agents that support Agent Skills, place the repository in their skills directory under the name `traceify`. You can also ask an agent to read [SKILL.md](SKILL.md) directly. Keep the supporting directories alongside it.
-
-Generating a walkthrough requires an agent with access to the relevant code and permission to run Python 3. The renderer uses only the Python standard library. To update a user installation, run `git -C ~/.agents/skills/traceify pull --ff-only`.
+The agent needs access to your project and Python 3 to generate walkthroughs. The renderer uses only the Python standard library. If your agent does not use the Skills CLI, point it at [SKILL.md](skills/traceify/SKILL.md) and keep the skill folder intact.
 
 ## Example prompts
 
@@ -51,7 +57,7 @@ The agent writes the explanation for that audience. You can switch between light
 
 ## How it works
 
-The agent reads relevant files, tests, available diffs and the conversation. It writes a structured account of the feature. The [renderer](scripts/render.py) checks section references and embeds the data and [UI](assets/walkthrough.html) in one HTML file.
+The agent reads relevant files, tests, available diffs and the conversation. It writes a structured account of the feature. The [renderer](skills/traceify/scripts/render.py) checks section references and embeds the data and [UI](skills/traceify/assets/walkthrough.html) in one HTML file.
 
 A simple feature gets a single path. Alternative outcomes can branch. Handoffs between components become a sequence diagram. A change can show both versions together. Larger walkthroughs can combine diagrams under separate questions. On small screens, steps stack vertically.
 
@@ -64,11 +70,11 @@ A simple feature gets a single path. Alternative outcomes can branch. Handoffs b
 From the repository root, run either command and open the resulting HTML file.
 
 ```sh
-python3 scripts/render.py examples/traceify.json overview.html
-python3 scripts/render.py examples/orders.json orders.html
+python3 skills/traceify/scripts/render.py skills/traceify/examples/traceify.json overview.html
+python3 skills/traceify/scripts/render.py skills/traceify/examples/orders.json orders.html
 ```
 
-Start with [a three-step walkthrough](examples/traceify.json) or inspect [the full API example](examples/orders.json). The [data contract](SKILL.md#data-contract) explains how to connect paths, actors and decisions.
+Start with [a three-step walkthrough](skills/traceify/examples/traceify.json) or inspect [the full API example](skills/traceify/examples/orders.json). The [data contract](skills/traceify/SKILL.md#data-contract) explains how to connect paths, actors and decisions.
 
 ## Contribute
 
@@ -77,7 +83,7 @@ Start with [a three-step walkthrough](examples/traceify.json) or inspect [the fu
 For changes to the template or renderer, regenerate the checked-in demo and run the tests.
 
 ```sh
-python3 scripts/render.py examples/orders.json examples/orders.html
+python3 skills/traceify/scripts/render.py skills/traceify/examples/orders.json examples/orders.html
 python3 -m unittest discover -s tests -v
 ```
 
