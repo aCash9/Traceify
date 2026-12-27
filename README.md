@@ -9,7 +9,7 @@ Review what your coding agent changed before you merge. Traceify turns a develop
 With Git, Node.js and npm installed, run the [Skills CLI](https://github.com/vercel-labs/skills) from your project directory. Choose your coding agent when prompted.
 
 ```sh
-npx skills add aCash9/Traceify --skill traceify
+npx skills add aCash9/traceify --skill traceify
 ```
 
 After your agent finishes a feature, fix or refactor, send this in the same conversation.
@@ -24,13 +24,13 @@ You’ll get a link to a single HTML file. Start with the summary, expand **Revi
 Install for Codex across all your projects.
 
 ```sh
-npx skills add aCash9/Traceify --skill traceify -a codex -g -y
+npx skills add aCash9/traceify --skill traceify -a codex -g -y
 ```
 
 Or install from an existing local checkout using its absolute path.
 
 ```sh
-npx skills add /absolute/path/to/Traceify --skill traceify
+npx skills add /absolute/path/to/traceify --skill traceify
 ```
 
 </details>
@@ -94,7 +94,7 @@ Start with [a three-step walkthrough](skills/traceify/examples/traceify.json) or
 
 ## Contribute
 
-[Report an issue](https://github.com/aCash9/Traceify/issues) with a small, anonymized example and the expected result. For layout issues, include your browser and screen width. Keep examples free of credentials and proprietary code.
+[Report an issue](https://github.com/aCash9/traceify/issues) with a small, anonymized example and the expected result. For layout issues, include your browser and screen width. Keep examples free of credentials and proprietary code.
 
 For changes to the template or renderer, regenerate the checked-in demo and run the tests.
 
